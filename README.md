@@ -1,145 +1,97 @@
-# NetRescue Ultimate 🛡️
+# NetRescue Ultimate v3.0
 
-![Platform](https://img.shields.io/badge/platform-Linux-linux)
-![Python](https://img.shields.io/badge/python-3.6+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Maintenance](https://img.shields.io/badge/maintenance-active-brightgreen)
+A layered network doctor for Linux. It finds *which layer* of your connection is broken, plans the smallest set of fixes,
+shows you the exact commands, applies them one at a time, re-tests after every step and **undoes anything that makes things worse**.
 
-> **A professional, interactive system administration tool for diagnosing and repairing Linux networking issues.**
+Single file, standard library only, Python 3.7+. Works with NetworkManager, systemd-networkd, netplan, ifupdown, dhcpcd, systemd-resolved
+on Debian/Ubuntu, RHEL/Fedora, Arch, openSUSE and Alpine.
 
-```text
-   _  __     __  ___                           
-  / |/ /__  / /_/ _ \___z___ ______ _____      
- /    / -_)/ __/ , _/ -_|_-</ __/ // / -_)     
-/_/|_/\__/ \__/_/|_|\__/___/\__/\_,_/\__/ v2.6
-  Linux Network Recovery & Diagnostic Tool
-```
-
-NetRescue is a Python-based CLI utility designed to save sysadmins and Linux users from network connectivity disasters. It offers a beautiful, menu-driven interface to diagnose issues, backup configurations, and perform repairs ranging from simple DNS fixes to complete network stack resets.
-
-## 🚀 Features
-
-* **🎨 Beautiful UI:** Colorful, interactive terminal interface with progress bars and spinners.
-* **🔍 Advanced Diagnostics:** Scan interfaces (WiFi/Ethernet), IP configs, routing tables, DNS (including systemd-resolved), firewall status, and internet connectivity.
-* **🛡️ Safety First:**
-
-  * **Auto-Backups:** Automatically backs up config files and routing tables before applying repairs.
-  * **Dry-Run Mode:** Test operations without making actual changes.
-  * **Smart Warnings:** Suppresses false alarms if internet is working fine.
-* **🔧 Repair Modes:**
-
-  * **Standard:** Fixes DNS, restarts services, releases/renews DHCP.
-  * **Deep:** Reloads kernel modules, flushes firewalls, resolves service conflicts.
-  * **Reset:** A "nuclear option" to wipe and reset the network stack (with safeguards).
-* **🎓 Guided Wizard:** Step-by-step troubleshooting assistant for beginners.
-* **💾 Robust Backups:** Preserves full directory structure of configuration files for easy manual restoration.
-
-## 📋 Requirements
-
-* **OS:** Linux (Debian/Ubuntu, Arch, RHEL/CentOS/Fedora supported automatically)
-* **Python:** Version 3.6+
-* **Privileges:** Must run as root (`sudo`) to modify network interfaces and services
-* **Dependencies:** Standard Python libraries only; no `pip install` required
-
-## 📥 Installation
+## Quick start - for everyone
+Broken internet? Open a terminal and run:
 
 ```bash
-# Clone the repository
-git clone https://github.com/ashardian/Net-rescue.git
-
-# Navigate to the directory
-cd Net-rescue
-
-# Make the script executable (optional)
-chmod +x netrescue.py
+python3 netrescue.py
 ```
 
-## 💻 Usage
+You get a short numbered menu. Type a number and press Enter - or just press Enter to take the recommended choice:
 
-NetRescue can be used in **Interactive Mode** (menu-driven) or **CLI Mode** (direct flags).
+```
+ Your internet right now:  ✗ Your internet is NOT working (your router has no internet).
 
-### 1. Interactive Menu (Recommended)
+ What would you like to do?
+   [1]  🔧 Fix my internet automatically (recommended)
+   [2]  🔍 Find out what's wrong (changes nothing)
+   [3]  🌐 Test my internet again
+   [4]  💾 Undo - go back to my earlier settings
+   [5]  ⚙ More options (advanced)
+   [0]  Exit
+```
+- Plain language only; no commands to type. If administrator permission is needed it asks (option "Give permission") and restarts itself - you never have to know what `sudo` is.
+- Every question is a numbered choice. Before changing anything it shows what it will do, saves your old settings, and undoes any step that makes things worse.
+- If the fault is your router or provider, it tells you what to do (restart steps, when to call the provider) and does **not** touch your computer.
+- "Find out what's wrong" can save a report with your private details hidden, safe to send to someone who is helping you.
 
-Launch the full TUI with menus:
-
+## Quick start - command line (advanced)
 ```bash
-sudo python3 netrescue.py
+sudo install -m 755 netrescue.py /usr/local/bin/netrescue     # or just: sudo python3 netrescue.py
+netrescue --check                  # 3-second health check (exit 0 ok / 1 degraded / 2 down)
+netrescue --diagnose               # full technical report (sudo adds firewall + kernel-log checks)
+sudo netrescue --repair --dry-run  # show exactly what would be done
+sudo netrescue --repair            # targeted repair with automatic rollback
+netrescue --menu advanced          # the full technical menu
 ```
 
-### 2. Guided Wizard
+## What the diagnosis looks like
+```
+ ✓ Link / carrier     wlan0 'HomeWiFi' -52 dBm
+ ✓ IP address         192.168.1.23/24 (DHCP)
+ ✓ Default gateway    192.168.1.1 - 2.1 ms
+ ✗ Internet (by IP)   1.1.1.1 / 8.8.8.8 / 9.9.9.9 unreachable
+ ○ DNS / Web          needs internet
+ Verdict: Router is reachable, but the internet is not  -> power-cycle modem; NetRescue will NOT "repair" an upstream fault
+```
 
-Best for beginners:
+## Safety model
+| Protection | What it does |
+|---|---|
+| **Truthful dry-run** | Every state-changing command goes through one gate; `--dry-run` prints them and runs none. |
+| **Plan first** | You see each fix, its risk level and real commands before anything runs. |
+| **Verify + auto-rollback** | Connectivity is re-measured after each step; a step that lowers it is undone (service states, files, routes, MTU, DNS). |
+| **Checksummed backups** | Config files *including symlinks* (`/etc/resolv.conf`), firewall rules, sysctls, service states. Mode 0700 (may contain Wi-Fi passwords). |
+| **Watchdog** | A detached process restores the backup if the network is still down after N seconds - survives losing your SSH session. |
+| **Upstream guard** | If the fault is outside your machine, destructive fixes are refused unless `--force`. |
+| **SSH guard** | Refuses to reload the driver of the interface carrying your SSH session. |
+| **Nothing silent** | No firewall flush, no disabling of your network manager unless it is clearly the conflicting one. |
 
+## Commands
+| | |
+|---|---|
+| `--diagnose` `[--format json\|md\|html] [--output FILE] [--redact] [--fast]` | Full report. `--redact` masks public IP, MACs, hostname, SSIDs. |
+| `--check` | Fast health ladder, scriptable exit code. |
+| `--repair` / `--deep-repair` | Targeted fixes / plus escalation (manager reset, driver reload) only while still broken. |
+| `--repair --fix id1,id2` `[--dns IP,IP] [--interface IF]` | Apply specific fixes (`--list-fixes`). |
+| `--reset-network` `[--reset-firewall]` | Rebuild the stack (typed `RESET` confirmation unless `--force`). |
+| `--backup` `--list-backups` `--restore [ID]` `--verify-backup [ID]` `--prune-backups [N]` | Backup management; restore saves the current state first. |
+| `--monitor` `[--interval S] [--duration S] [--auto-heal] [--monitor-log FILE]` | Watch for outages, report availability. |
+| `--dns-benchmark` `--mtu-probe [HOST]` `--traceroute HOST` `--port-check HOST:PORT` `--wifi-scan` | Tools. |
+| `--dry-run` `-y/--yes` `--force` `--no-backup` `--no-watchdog` `--watchdog-timeout S` `--config FILE` `--no-color` `-q` `-v` | Modifiers. |
+
+## What it detects
+DHCP failure (169.254.x.x) - airplane mode / rfkill - cable unplugged / Wi-Fi not associated - weak signal - duplicate IP - subnet overlap (Docker/VPN vs LAN) -
+gateway outside subnet - dead default route - VPN swallowing the default route - broken/dangling `resolv.conf` - dead systemd-resolved stub -
+`nsswitch` without DNS - unresponsive or error-returning DNS servers - UDP/53 blocked - captive portals - TLS interception / missing CA - wrong system clock -
+MTU black holes - broken IPv6 - firewall blocking outbound - conntrack table full - NIC hangs / missing firmware / no driver - NIC errors, half duplex, 10/100 Mb fallback -
+conflicting or stopped network managers - unmanaged interfaces - proxies.
+
+## Configuration
+Copy `netrescue.conf.example` to `/etc/netrescue.conf` to change probe targets (useful where 1.1.1.1/8.8.8.8 are blocked), DNS test names, retention, watchdog delay.
+
+## Tests
 ```bash
-sudo python3 netrescue.py --wizard
+python3 -m unittest discover -s tests      # fake filesystem + fake commands, never touches your real network
 ```
 
-### 3. Quick Diagnostics
-
-Scan and print a report without making changes:
-
-```bash
-sudo python3 netrescue.py --diagnose
-```
-
-Optional: Save report to JSON:
-
-```bash
-sudo python3 netrescue.py --diagnose --output report.json
-```
-
-### 4. Advanced CLI Commands
-
-```bash
-# Standard Repair (Safe)
-sudo python3 netrescue.py --repair
-
-# Deep Repair (Reloads modules)
-sudo python3 netrescue.py --deep-repair
-
-# Dry Run (Simulate repair without changes)
-sudo python3 netrescue.py --repair --dry-run
-```
-
-## 📂 Backup & Restore
-
-NetRescue creates backups in `/var/backups/netrescue/`. Each backup folder contains:
-
-* `configs/` : Mirror of `/etc/` network files
-* `iptables.rules` : Firewall rule dump
-* `metadata.json` : Timestamp and system info
-* `restore.sh` : Auto-generated script to apply this backup
-
-**Restore a backup:**
-
-```bash
-# Via NetRescue UI
-Select "Backup Management"
-
-# Or manually
-sudo bash /var/backups/netrescue/backup_<TIMESTAMP>/restore.sh
-```
-
-## ⚠️ Disclaimer
-
-This tool performs administrative actions such as restarting network services, flushing IP addresses, and modifying DNS configurations.
-
-**Warning:** Always ensure physical or console access (VNC/IPMI) when performing a Deep Repair or Network Reset, as SSH connectivity may be temporarily lost.
-
-The tool is provided "as is" without warranty.
-
-## 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork the repo
-2. Create a feature branch: `git checkout -b feature/NewFix`
-3. Commit your changes
-4. Push to the branch
-5. Open a Pull Request
-
-## 📄 License
-
-Distributed under the MIT License. See [LICENSE](LICENSE) for details.
-
-<p align="center">Made with ❤️ by <a href="https://github.com/ashardian">ashardian</a></p>
+## Notes
+- Logs: `/var/log/netrescue/`, backups: `/var/backups/netrescue/` (do not share backups - they can contain Wi-Fi passwords; reports are safe with `--redact`).
+- Network changes made by DNS/MTU fixes are runtime-only; make them permanent in your network manager once confirmed.
+- Use only on systems you own or are authorised to administer. MIT licensed.
