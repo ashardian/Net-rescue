@@ -10,7 +10,7 @@ on Debian/Ubuntu, RHEL/Fedora, Arch, openSUSE and Alpine.
 Broken internet? Open a terminal and run:
 
 ```bash
-python3 netrescue.py
+sudo python3 netrescue.py
 ```
 
 You get a short numbered menu. Type a number and press Enter - or just press Enter to take the recommended choice:
